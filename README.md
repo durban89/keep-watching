@@ -12,9 +12,14 @@ player while an ad is playing.
   unskippable pre-roll / mid-roll ads
 - Hide banner ads: masthead, sidebar, in-feed and in-player overlay ads
 - Mute during ads: silences the player while an ad plays, then restores
+- Hide Shorts (opt-in): removes Shorts shelves, cards and tabs across the site
+  and opens `/shorts/` links as normal videos on the watch page
 - `MutationObserver` + polling for dynamically injected ads (SPA friendly)
 - Preventive ad removal: ad data is stripped from the player payloads before
   the player reads them, so no ad slot is ever created (avoids anti-adblock)
+- Runs only on sites you add: the content scripts are registered at runtime
+  for the site list (`youtube.com` by default), and adding another site asks
+  for access to just that domain
 - Global on/off switch and per-feature toggles
 - Block statistics and toolbar badge
 - Works on watch pages, Shorts, home feed, search and channel pages
@@ -59,6 +64,18 @@ hooks/             # React hooks
 utils/             # storage and settings
 public/icon/       # icons
 ```
+
+### Site list
+
+Browsers do not let an extension inject scripts into arbitrary sites without
+permission, so the content scripts are **not** declared in the manifest. The
+site list (`utils/sites.ts`, stored as `local:activeSites`) drives runtime
+registration: `entrypoints/background.ts` unregisters and re-registers
+`content-scripts/content.js` (and the MAIN-world patch for YouTube) whenever
+the list changes, on install and at startup. Sites are stored as bare domains,
+so `youtube.com` also covers `www.youtube.com` and `m.youtube.com`. Adding a
+site from the options page requests the host permission for that domain only;
+removing a site stops the scripts on the next page load.
 
 Ad handling happens in the content script (`entrypoints/content.ts`): a small
 style sheet hides ad containers on the page while a timer and a

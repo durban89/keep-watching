@@ -1,6 +1,7 @@
 import {
   enabled,
   hideBannerAds,
+  hideShorts,
   muteAds,
   skipVideoAds,
 } from '@/utils/settings';
@@ -54,6 +55,25 @@ const SKIP_BUTTON_SELECTORS = [
   'button.ytp-ad-skip-button-modern',
 ].join(',');
 
+/** Shorts entry points: shelves, individual cards and navigation tabs. */
+const SHORTS_SELECTORS = [
+  'ytd-rich-shelf-renderer[is-shorts]',
+  'ytd-reel-shelf-renderer',
+  'ytd-rich-item-renderer:has(a[href^="/shorts/"])',
+  'ytd-video-renderer:has(a[href^="/shorts/"])',
+  'ytd-grid-video-renderer:has(a[href^="/shorts/"])',
+  'ytd-compact-video-renderer:has(a[href^="/shorts/"])',
+  'ytd-guide-entry-renderer:has(a[href="/shorts"])',
+  'ytd-guide-entry-renderer:has(a[title="Shorts"])',
+  'ytd-mini-guide-entry-renderer[aria-label="Shorts"]',
+  'ytd-mini-guide-entry-renderer:has(a[href="/shorts"])',
+  'yt-tab-shape[tab-title="Shorts"]',
+  'tp-yt-paper-tab:has(a[href$="/shorts"])',
+].join(',');
+
+/** URLs of the dedicated Shorts player, which we send to the watch page. */
+const SHORTS_PATH = /^\/shorts\/([A-Za-z0-9_-]+)/;
+
 /** YouTube's "ad blockers are not allowed" enforcement dialog. */
 const ENFORCEMENT_SELECTORS = [
   'ytd-enforcement-message-view-model',
@@ -66,11 +86,16 @@ const ENFORCEMENT_SELECTORS = [
 const STYLE_ID = 'ytad-blocker-style';
 const TICK_MS = 250;
 
-function buildStyle(): string {
+function buildStyle(shorts: boolean): string {
+  const hidden = [
+    PAGE_AD_SELECTORS,
+    PLAYER_AD_SELECTORS,
+    ENFORCEMENT_SELECTORS,
+    ...(shorts ? [SHORTS_SELECTORS] : []),
+  ].join(',\n    ');
+
   return `
-    ${PAGE_AD_SELECTORS},
-    ${PLAYER_AD_SELECTORS},
-    ${ENFORCEMENT_SELECTORS} {
+    ${hidden} {
       display: none !important;
       visibility: hidden !important;
       pointer-events: none !important;
@@ -88,15 +113,20 @@ function buildStyle(): string {
 export default defineContentScript({
   matches: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*'],
   runAt: 'document_start',
+  // Registered by the background script for the sites in the extension's
+  // site list, so nothing runs on sites the user has not added.
+  registration: 'runtime',
   main(ctx) {
     const state = {
       enabled: true,
       skipVideoAds: true,
       hideBannerAds: true,
       muteAds: true,
+      hideShorts: false,
       adActive: false,
       mutedByUs: false,
       reported: 0,
+      redirectingShorts: false,
     };
 
     /** Count a newly detected ad and report it to the background script. */
@@ -109,7 +139,7 @@ export default defineContentScript({
 
     function applyStyle() {
       let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
-      const wanted = state.enabled && state.hideBannerAds;
+      const wanted = state.enabled && (state.hideBannerAds || state.hideShorts);
       if (!wanted) {
         style?.remove();
         return;
@@ -119,7 +149,7 @@ export default defineContentScript({
         style.id = STYLE_ID;
         (document.head || document.documentElement).appendChild(style);
       }
-      style.textContent = buildStyle();
+      style.textContent = buildStyle(state.hideShorts);
     }
 
     function hidePageAds(root: ParentNode) {
@@ -127,6 +157,18 @@ export default defineContentScript({
       root.querySelectorAll(PAGE_AD_SELECTORS).forEach((el) => {
         (el as HTMLElement).style.setProperty('display', 'none', 'important');
       });
+    }
+
+    /**
+     * A hidden Shorts card is still a dead end, so send /shorts/<id> to the
+     * regular watch page where the normal player and settings apply.
+     */
+    function redirectShorts() {
+      if (!state.enabled || !state.hideShorts || state.redirectingShorts) return;
+      const match = SHORTS_PATH.exec(window.location.pathname);
+      if (!match) return;
+      state.redirectingShorts = true;
+      window.location.replace(`/watch?v=${match[1]}`);
     }
 
     function getPlayer(): HTMLElement | null {
@@ -250,6 +292,7 @@ export default defineContentScript({
       handlePlayerOverlays();
       handleAdState();
       purgeEnforcement();
+      redirectShorts();
     }
 
     function start() {
@@ -278,10 +321,16 @@ export default defineContentScript({
     enabled.watch((value) => {
       state.enabled = value ?? true;
       applyStyle();
+      if (state.enabled) redirectShorts();
     });
     hideBannerAds.watch((value) => {
       state.hideBannerAds = value ?? true;
       applyStyle();
+    });
+    hideShorts.watch((value) => {
+      state.hideShorts = value ?? false;
+      applyStyle();
+      if (state.hideShorts) redirectShorts();
     });
     skipVideoAds.watch((value) => {
       state.skipVideoAds = value ?? true;
@@ -297,11 +346,13 @@ export default defineContentScript({
     void Promise.all([
       enabled.getValue(),
       hideBannerAds.getValue(),
+      hideShorts.getValue(),
       skipVideoAds.getValue(),
       muteAds.getValue(),
-    ]).then(([isEnabled, hides, skips, mutes]) => {
+    ]).then(([isEnabled, hides, shorts, skips, mutes]) => {
       state.enabled = isEnabled ?? true;
       state.hideBannerAds = hides ?? true;
+      state.hideShorts = shorts ?? false;
       state.skipVideoAds = skips ?? true;
       state.muteAds = mutes ?? true;
       start();

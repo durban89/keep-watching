@@ -157,6 +157,8 @@ export default defineContentScript({
   matches: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*'],
   runAt: 'document_start',
   world: 'MAIN',
+  // Only injected by the background script when youtube.com is in the site list.
+  registration: 'runtime',
 
   main() {
     const win = window as typeof window & {

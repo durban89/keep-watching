@@ -20,6 +20,19 @@ export const muteAds = storage.defineItem<boolean>('local:muteAds', {
   fallback: true,
 });
 
+/**
+ * Sites the extension is allowed to run on. The content script is registered
+ * at runtime, so this list is the single source of truth for where it works.
+ */
+export const activeSites = storage.defineItem<string[]>('local:activeSites', {
+  fallback: ['youtube.com'],
+});
+
+/** Hide Shorts across the site (shelves, cards, sidebar, /shorts/ pages) */
+export const hideShorts = storage.defineItem<boolean>('local:hideShorts', {
+  fallback: false,
+});
+
 /** Show the number of handled ads as an action badge */
 export const showBadge = storage.defineItem<boolean>('local:showBadge', {
   fallback: true,

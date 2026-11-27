@@ -1,9 +1,11 @@
 import { Toggle } from '@/components/Toggle';
 import { useStorageItem } from '@/hooks/useStorageItem';
 import {
+  activeSites,
   blockedCount,
   enabled,
   hideBannerAds,
+  hideShorts,
   muteAds,
   resetStats,
   showBadge,
@@ -14,9 +16,11 @@ function App() {
   const [isEnabled, setIsEnabled] = useStorageItem(enabled);
   const [skips, setSkips] = useStorageItem(skipVideoAds);
   const [hides, setHides] = useStorageItem(hideBannerAds);
+  const [shorts, setShorts] = useStorageItem(hideShorts);
   const [mutes, setMutes] = useStorageItem(muteAds);
   const [badge, setBadge] = useStorageItem(showBadge);
   const [count] = useStorageItem(blockedCount);
+  const [sites] = useStorageItem(activeSites);
 
   const options = [
     {
@@ -30,6 +34,12 @@ function App() {
       hint: 'Masthead, sidebar, feed and overlay ads',
       value: hides,
       set: setHides,
+    },
+    {
+      label: 'Hide Shorts',
+      hint: 'Remove Shorts shelves and open them as normal videos',
+      value: shorts,
+      set: setShorts,
     },
     {
       label: 'Mute during ads',
@@ -65,6 +75,13 @@ function App() {
       <section className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
         <p className="text-[11px] text-slate-400">Ads handled</p>
         <p className="text-3xl font-bold tabular-nums">{count ?? 0}</p>
+      </section>
+
+      <section className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-xs text-slate-400">
+        Active on {sites?.length ?? 0} site{(sites?.length ?? 0) === 1 ? '' : 's'}
+        <span className="block text-[10px] text-slate-500">
+          Manage the site list in Settings
+        </span>
       </section>
 
       <section className="flex flex-col gap-2">

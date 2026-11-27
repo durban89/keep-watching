@@ -1,22 +1,58 @@
+import { useState } from 'react';
 import { Toggle } from '@/components/Toggle';
 import { useStorageItem } from '@/hooks/useStorageItem';
 import {
+  activeSites,
   blockedCount,
   enabled,
   hideBannerAds,
+  hideShorts,
   muteAds,
   resetStats,
   showBadge,
   skipVideoAds,
 } from '@/utils/settings';
+import { normalizeSite, siteMatchPatterns, uniqueSites } from '@/utils/sites';
 
 function App() {
+  const [sites, setSites] = useStorageItem(activeSites);
+  const [siteInput, setSiteInput] = useState('');
+  const [siteError, setSiteError] = useState('');
   const [isEnabled, setIsEnabled] = useStorageItem(enabled);
   const [skips, setSkips] = useStorageItem(skipVideoAds);
   const [hides, setHides] = useStorageItem(hideBannerAds);
+  const [shorts, setShorts] = useStorageItem(hideShorts);
   const [mutes, setMutes] = useStorageItem(muteAds);
   const [badge, setBadge] = useStorageItem(showBadge);
   const [count] = useStorageItem(blockedCount);
+
+  async function addSite() {
+    const domain = normalizeSite(siteInput);
+    if (!domain) {
+      setSiteError('Enter a site like youtube.com');
+      return;
+    }
+    if ((sites ?? []).includes(domain)) {
+      setSiteError('That site is already in the list');
+      return;
+    }
+
+    const granted = await browser.permissions.request({
+      origins: siteMatchPatterns(domain),
+    });
+    if (!granted) {
+      setSiteError(`Access to ${domain} was not granted`);
+      return;
+    }
+
+    await setSites(uniqueSites([...(sites ?? []), domain]));
+    setSiteInput('');
+    setSiteError('');
+  }
+
+  async function removeSite(domain: string) {
+    await setSites((sites ?? []).filter((site) => site !== domain));
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 px-6 py-10 text-slate-100 antialiased">
@@ -30,6 +66,64 @@ function App() {
             </p>
           </div>
         </header>
+
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
+          <h2 className="mb-1 text-sm font-semibold text-slate-300">
+            Active sites
+          </h2>
+          <p className="mb-4 text-xs text-slate-500">
+            The extension only runs on the sites listed here. After adding a
+            site, reload its page.
+          </p>
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={siteInput}
+              onChange={(event) => setSiteInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void addSite();
+              }}
+              placeholder="youtube.com"
+              aria-label="Site to add"
+              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-600 focus:border-red-500"
+            />
+            <button
+              type="button"
+              onClick={() => void addSite()}
+              className="rounded-lg bg-red-500 px-4 py-2 text-xs font-medium text-white transition hover:bg-red-400"
+            >
+              Add
+            </button>
+          </div>
+
+          {siteError && (
+            <p className="mt-2 text-xs text-red-400">{siteError}</p>
+          )}
+
+          <ul className="mt-3 flex flex-col gap-1">
+            {(sites ?? []).map((site) => (
+              <li
+                key={site}
+                className="flex items-center justify-between rounded-lg border border-slate-800 px-3 py-2 text-sm"
+              >
+                <span className="truncate">{site}</span>
+                <button
+                  type="button"
+                  onClick={() => void removeSite(site)}
+                  className="ml-3 shrink-0 text-xs text-slate-400 transition hover:text-red-400"
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+            {sites?.length === 0 && (
+              <li className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-xs text-slate-500">
+                No sites added — the extension is inactive everywhere.
+              </li>
+            )}
+          </ul>
+        </section>
 
         <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
           <h2 className="mb-4 text-sm font-semibold text-slate-300">
@@ -92,6 +186,27 @@ function App() {
               />
             </label>
           </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5">
+          <h2 className="mb-4 text-sm font-semibold text-slate-300">
+            Distractions
+          </h2>
+          <label className="flex items-center justify-between text-sm">
+            <span>
+              Hide Shorts
+              <span className="block text-xs text-slate-500">
+                Remove Shorts shelves, cards and tabs, and open Shorts links as
+                normal videos
+              </span>
+            </span>
+            <Toggle
+              aria-label="Hide Shorts"
+              checked={shorts ?? false}
+              disabled={!isEnabled}
+              onChange={(value) => void setShorts(value)}
+            />
+          </label>
         </section>
 
         <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5">

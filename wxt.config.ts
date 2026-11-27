@@ -16,5 +16,8 @@ export default defineConfig({
       '*://*.youtube.com/*',
       '*://*.youtube-nocookie.com/*',
     ],
+    // Sites added by the user are requested one at a time from the options
+    // page, so the extension never asks for access to every website.
+    optional_host_permissions: ['*://*/*'],
   },
 });
